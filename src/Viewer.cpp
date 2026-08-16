@@ -104,6 +104,7 @@ struct ViewerState {
     int bvhDisplayMode = 0;
     int bvhLevel = 4;
     int maximumBvhLevel = 0;
+    bool includeParentBvhLevels = true;
     std::size_t displayedBoxCount = 0;
     std::size_t intersectedBoxCount = 0;
     std::optional<Hit> hit;
@@ -245,6 +246,7 @@ void showDebugView(
     polyscope::CurveNetwork* allBvhBoxesView = nullptr;
     polyscope::CurveNetwork* intersectedBvhBoxesView = nullptr;
     int builtAllBoxesLevel = -1;
+    bool builtAllBoxesIncludeParents = false;
     std::function<void()> updateBvhDisplay;
 
     auto updateRaycast = [&]() {
@@ -305,14 +307,20 @@ void showDebugView(
         }
 
         auto belongsToSelectedLevel = [&](const BvhNodeBounds& bounds) {
-            return static_cast<int>(bounds.depth) == state.bvhLevel ||
-                (bounds.triangleCount > 0 && static_cast<int>(bounds.depth) < state.bvhLevel);
+            const int depth = static_cast<int>(bounds.depth);
+            if (state.includeParentBvhLevels) {
+                return depth <= state.bvhLevel;
+            }
+            return depth == state.bvhLevel ||
+                (bounds.triangleCount > 0 && depth < state.bvhLevel);
         };
 
         state.displayedBoxCount = static_cast<std::size_t>(std::count_if(
             bvhBounds.begin(), bvhBounds.end(), belongsToSelectedLevel));
 
-        if (state.bvhDisplayMode == 1 && builtAllBoxesLevel != state.bvhLevel) {
+        if (state.bvhDisplayMode == 1 &&
+            (builtAllBoxesLevel != state.bvhLevel ||
+             builtAllBoxesIncludeParents != state.includeParentBvhLevels)) {
             if (allBvhBoxesView) {
                 polyscope::removeCurveNetwork("all BVH boxes");
                 allBvhBoxesView = nullptr;
@@ -329,6 +337,7 @@ void showDebugView(
                 "all BVH boxes", allGeometry.points, allGeometry.edges);
             allBvhBoxesView->setRadius(0.00012f)->setColor({0.22f, 0.5f, 0.72f});
             builtAllBoxesLevel = state.bvhLevel;
+            builtAllBoxesIncludeParents = state.includeParentBvhLevels;
         }
         if (allBvhBoxesView) {
             allBvhBoxesView->setEnabled(state.bvhDisplayMode == 1);
@@ -392,9 +401,14 @@ void showDebugView(
                     "BVH level", &state.bvhLevel, 0, state.maximumBvhLevel)) {
                 updateBvhDisplay();
             }
+            if (ImGui::Checkbox("Include parent levels", &state.includeParentBvhLevels)) {
+                updateBvhDisplay();
+            }
             ImGui::Text("Level boxes: %zu    Intersected: %zu",
                 state.displayedBoxCount, state.intersectedBoxCount);
-            ImGui::TextDisabled("0 = root; higher levels are finer");
+            ImGui::TextDisabled(state.includeParentBvhLevels
+                ? "Showing levels 0 through the selection"
+                : "Showing only the selected hierarchy cut");
         }
 
         ImGui::SeparatorText("Camera plane");

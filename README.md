@@ -67,10 +67,12 @@ An XYZ indicator stays in the lower-left corner, and XY, XZ, and YZ buttons rese
 the camera to roll-free principal-plane views. The panel also reports mesh vertex
 and triangle counts, provides origin/direction sliders, and can switch between a
 solid, translucent X-ray, or true edge-only wireframe mesh.
-BVH debugging can be switched off, show the full box hierarchy with intersected
-boxes highlighted, or show only boxes intersected by the current ray. A hierarchy
-level slider selects a single partition depth; terminal leaf boxes from shallower
-branches remain visible so the chosen level still covers the complete mesh.
+BVH debugging can be switched off, show the box hierarchy with intersected boxes
+highlighted, or show only boxes intersected by the current ray. A hierarchy-level
+slider limits the displayed depth. Parent levels are included by default, so level
+8 displays levels 0 through 8; disable that option to show only the selected
+hierarchy cut. In exact-level mode, early leaf boxes remain visible so the cut still
+covers the complete mesh.
 
 ## Next integration step
 
