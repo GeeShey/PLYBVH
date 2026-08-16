@@ -3,7 +3,9 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <limits>
+#include <unordered_set>
 #include <vector>
 
 #include <polyscope/curve_network.h>
@@ -24,6 +26,29 @@ Point toPoint(const Eigen::Vector3f& value) {
 
 glm::vec3 toColor(const std::array<float, 3>& value) {
     return {value[0], value[1], value[2]};
+}
+
+std::vector<std::array<std::uint32_t, 2>> makeUniqueEdges(const Mesh& mesh) {
+    std::vector<std::array<std::uint32_t, 2>> edges;
+    edges.reserve(mesh.indices.size());
+    std::unordered_set<std::uint64_t> seen;
+    seen.reserve(mesh.indices.size());
+
+    auto addEdge = [&](std::uint32_t first, std::uint32_t second) {
+        const std::uint32_t low = std::min(first, second);
+        const std::uint32_t high = std::max(first, second);
+        const std::uint64_t key = (static_cast<std::uint64_t>(low) << 32U) | high;
+        if (seen.insert(key).second) {
+            edges.push_back({low, high});
+        }
+    };
+
+    for (std::size_t index = 0; index < mesh.indices.size(); index += 3) {
+        addEdge(mesh.indices[index], mesh.indices[index + 1]);
+        addEdge(mesh.indices[index + 1], mesh.indices[index + 2]);
+        addEdge(mesh.indices[index + 2], mesh.indices[index]);
+    }
+    return edges;
 }
 
 void drawAxisIndicator() {
@@ -73,6 +98,8 @@ struct ViewerState {
     float rayRadius = 0.003f;
     float originRadius = 0.012f;
     float hitRadius = 0.015f;
+    bool wireframe = false;
+    bool xrayOverlays = false;
     std::optional<Hit> hit;
     bool directionValid = true;
 };
@@ -103,6 +130,8 @@ void showDebugView(
         boundsMax = boundsMax.cwiseMax(vertex);
     }
     const float missRayLength = std::max((boundsMax - boundsMin).norm(), 1.0f);
+    const float originSliderMin = std::min(boundsMin.minCoeff(), ray.origin.minCoeff()) - missRayLength * 0.25f;
+    const float originSliderMax = std::max(boundsMax.maxCoeff(), ray.origin.maxCoeff()) + missRayLength * 0.25f;
     const float cameraDistance = missRayLength * 1.25f;
     const Eigen::Vector3f eigenCenter = (boundsMin + boundsMax) * 0.5f;
     const glm::vec3 sceneCenter(eigenCenter.x(), eigenCenter.y(), eigenCenter.z());
@@ -125,8 +154,15 @@ void showDebugView(
     polyscope::options::rightGuiPaneWidth = 300;
     polyscope::options::displayMessagePopups = false;
     polyscope::init();
-    polyscope::registerSurfaceMesh("site", positions, faces)
-        ->setSurfaceColor({0.65f, 0.67f, 0.7f});
+    polyscope::SurfaceMesh* meshView = polyscope::registerSurfaceMesh("site", positions, faces);
+    meshView->setSurfaceColor({0.65f, 0.67f, 0.7f});
+
+    const std::vector<std::array<std::uint32_t, 2>> meshEdges = makeUniqueEdges(mesh);
+    polyscope::CurveNetwork* wireframeView =
+        polyscope::registerCurveNetwork("mesh wireframe", positions, meshEdges);
+    wireframeView->setRadius(0.00035f)->setColor({0.16f, 0.18f, 0.21f});
+    wireframeView->setEnabled(false);
+
     polyscope::CurveNetwork* rayView = polyscope::registerCurveNetwork("ray", rayNodes, rayEdges);
     rayView->setRadius(state.rayRadius)->setColor(toColor(state.rayColor));
 
@@ -181,6 +217,17 @@ void showDebugView(
         drawAxisIndicator();
         ImGui::PushItemWidth(-1.0f);
 
+        ImGui::Text("Vertices: %zu    Triangles: %zu", mesh.vertices.size(), mesh.triangleCount());
+
+        ImGui::SeparatorText("Display");
+        if (ImGui::Checkbox("Wireframe mesh", &state.wireframe)) {
+            meshView->setEnabled(!state.wireframe);
+            wireframeView->setEnabled(state.wireframe);
+        }
+        if (ImGui::Checkbox("X-ray ray and markers", &state.xrayOverlays)) {
+            meshView->setTransparency(state.xrayOverlays ? 0.18f : 1.0f);
+        }
+
         ImGui::SeparatorText("Camera plane");
         if (ImGui::Button("XY (Top)")) {
             resetCamera({0.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f}, polyscope::UpDir::YUp);
@@ -195,8 +242,10 @@ void showDebugView(
         }
 
         ImGui::SeparatorText("Ray position");
-        bool rayChanged = ImGui::InputFloat3("Origin", state.origin.data(), "%.5f");
-        rayChanged |= ImGui::InputFloat3("Direction", state.direction.data(), "%.5f");
+        bool rayChanged = ImGui::SliderFloat3(
+            "Origin", state.origin.data(), originSliderMin, originSliderMax, "%.5f");
+        rayChanged |= ImGui::SliderFloat3(
+            "Direction", state.direction.data(), -1.0f, 1.0f, "%.5f");
         if (rayChanged) {
             updateRaycast();
         }
