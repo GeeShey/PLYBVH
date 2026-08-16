@@ -1,0 +1,44 @@
+{
+  "version": "0.2.1",
+  "defaults": {},
+  "configurations": [
+    {
+      "type": "default",
+      "project": "out\\build\\vs2022\\Debug\\site-raycast.exe",
+      "projectTarget": "",
+      "name": "Site Raycast - sample CLI",
+      "cwd": "D:\\Projects\\BVH",
+      "args": [
+        "--mesh", "D:\\Projects\\BVH\\tests\\data\\triangle.ply",
+        "--origin", "0", "0", "-2",
+        "--direction", "0", "0", "1",
+        "--pause"
+      ]
+    },
+    {
+      "type": "default",
+      "project": "out\\build\\vs2022-viewer\\Debug\\site-raycast.exe",
+      "projectTarget": "",
+      "name": "Site Raycast - sample viewer",
+      "cwd": "D:\\Projects\\BVH",
+      "args": [
+        "--mesh", "D:\\Projects\\BVH\\tests\\data\\triangle.ply",
+        "--origin", "0", "0", "-2",
+        "--direction", "0", "0", "1",
+        "--visualize"
+      ]
+    },
+    {
+      "type": "default",
+      "project": "out\\build\\vs2022-viewer\\Debug\\site-raycast.exe",
+      "projectTarget": "",
+      "name": "Room Scan - fixed demo ray",
+      "cwd": "D:\\Projects\\BVH",
+      "args": [
+        "--mesh", "C:\\Users\\saish\\Downloads\\PLYs\\roomScan.ply",
+        "--demo-ray",
+        "--visualize"
+      ]
+    }
+  ]
+}
