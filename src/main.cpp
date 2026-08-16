@@ -125,7 +125,7 @@ int main(int argc, char** argv) {
 
         if (visualize) {
 #ifdef BVH_ENABLE_VIEWER
-            bvh::showDebugView(mesh, query, hit);
+            bvh::showDebugView(mesh, raycaster, query, hit);
 #else
             std::cerr << "Visualization is not compiled in. Configure with the vs2022-viewer preset.\n";
             return 2;

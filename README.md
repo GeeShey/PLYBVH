@@ -60,7 +60,9 @@ cmake --preset vs2022-viewer
 cmake --build --preset viewer-release
 ```
 
-Then add `--visualize` to a normal query. The mesh, ray origin, ray segment, and hit point will be displayed.
+Then add `--visualize` to a normal query. The minimal viewer shows only the mesh,
+ray, origin marker, hit marker, and one compact control panel. The panel edits the
+ray origin/direction live and exposes radius/color controls for all three markers.
 
 ## Next integration step
 

@@ -7,7 +7,10 @@
 
 namespace bvh {
 
-void showDebugView(const Mesh& mesh, const Ray& ray, const std::optional<Hit>& hit);
+void showDebugView(
+    const Mesh& mesh,
+    const Raycaster& raycaster,
+    const Ray& ray,
+    const std::optional<Hit>& hit);
 
 } // namespace bvh
-
