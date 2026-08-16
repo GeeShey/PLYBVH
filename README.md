@@ -63,6 +63,8 @@ cmake --build --preset viewer-release
 Then add `--visualize` to a normal query. The minimal viewer shows only the mesh,
 ray, origin marker, hit marker, and one compact control panel. The panel edits the
 ray origin/direction live and exposes radius/color controls for all three markers.
+An XYZ indicator stays in the lower-left corner, and XY, XZ, and YZ buttons reset
+the camera to roll-free principal-plane views.
 
 ## Next integration step
 

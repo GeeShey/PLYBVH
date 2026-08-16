@@ -11,6 +11,7 @@
 #include <polyscope/point_cloud.h>
 #include <polyscope/polyscope.h>
 #include <polyscope/surface_mesh.h>
+#include <polyscope/view.h>
 
 namespace bvh {
 namespace {
@@ -23,6 +24,44 @@ Point toPoint(const Eigen::Vector3f& value) {
 
 glm::vec3 toColor(const std::array<float, 3>& value) {
     return {value[0], value[1], value[2]};
+}
+
+void drawAxisIndicator() {
+    const ImGuiIO& io = ImGui::GetIO();
+    const ImVec2 center(55.0f, io.DisplaySize.y - 55.0f);
+    ImDrawList* drawList = ImGui::GetForegroundDrawList();
+    drawList->AddCircleFilled(center, 38.0f, IM_COL32(20, 22, 26, 170));
+
+    struct Axis {
+        glm::vec3 direction;
+        ImU32 color;
+        const char* label;
+    };
+    const std::array<Axis, 3> axes{{
+        {{1.0f, 0.0f, 0.0f}, IM_COL32(235, 75, 75, 255), "X"},
+        {{0.0f, 1.0f, 0.0f}, IM_COL32(75, 220, 105, 255), "Y"},
+        {{0.0f, 0.0f, 1.0f}, IM_COL32(75, 135, 245, 255), "Z"},
+    }};
+
+    const glm::mat4 viewMatrix = polyscope::view::getCameraViewMatrix();
+    for (const Axis& axis : axes) {
+        const glm::vec4 cameraDirection = viewMatrix * glm::vec4(axis.direction, 0.0f);
+        ImVec2 screenDirection(cameraDirection.x, -cameraDirection.y);
+        const float projectedLength = std::sqrt(
+            screenDirection.x * screenDirection.x + screenDirection.y * screenDirection.y);
+        if (projectedLength > 0.001f) {
+            screenDirection.x /= projectedLength;
+            screenDirection.y /= projectedLength;
+        }
+
+        const float lineLength = 8.0f + 24.0f * std::min(projectedLength, 1.0f);
+        const ImVec2 endpoint(
+            center.x + screenDirection.x * lineLength,
+            center.y + screenDirection.y * lineLength);
+        drawList->AddLine(center, endpoint, axis.color, 3.0f);
+        drawList->AddCircleFilled(endpoint, 3.5f, axis.color);
+        drawList->AddText({endpoint.x + 5.0f, endpoint.y - 8.0f}, axis.color, axis.label);
+    }
 }
 
 struct ViewerState {
@@ -64,6 +103,9 @@ void showDebugView(
         boundsMax = boundsMax.cwiseMax(vertex);
     }
     const float missRayLength = std::max((boundsMax - boundsMin).norm(), 1.0f);
+    const float cameraDistance = missRayLength * 1.25f;
+    const Eigen::Vector3f eigenCenter = (boundsMin + boundsMax) * 0.5f;
+    const glm::vec3 sceneCenter(eigenCenter.x(), eigenCenter.y(), eigenCenter.z());
 
     ViewerState state;
     state.origin = toPoint(ray.origin);
@@ -129,9 +171,30 @@ void showDebugView(
         }
     };
 
+    auto resetCamera = [&](const glm::vec3& viewAxis, const glm::vec3& upAxis, polyscope::UpDir upDirection) {
+        polyscope::view::setNavigateStyle(polyscope::NavigateStyle::Turntable, false);
+        polyscope::view::setUpDir(upDirection, false);
+        polyscope::view::lookAt(sceneCenter + viewAxis * cameraDistance, sceneCenter, upAxis, false);
+    };
+
     polyscope::state::userCallback = [&]() {
+        drawAxisIndicator();
         ImGui::PushItemWidth(-1.0f);
 
+        ImGui::SeparatorText("Camera plane");
+        if (ImGui::Button("XY (Top)")) {
+            resetCamera({0.0f, 0.0f, 1.0f}, {0.0f, 1.0f, 0.0f}, polyscope::UpDir::YUp);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("XZ (Front)")) {
+            resetCamera({0.0f, 1.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, polyscope::UpDir::ZUp);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("YZ (Side)")) {
+            resetCamera({1.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 1.0f}, polyscope::UpDir::ZUp);
+        }
+
+        ImGui::SeparatorText("Ray position");
         bool rayChanged = ImGui::InputFloat3("Origin", state.origin.data(), "%.5f");
         rayChanged |= ImGui::InputFloat3("Direction", state.direction.data(), "%.5f");
         if (rayChanged) {
