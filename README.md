@@ -68,7 +68,9 @@ the camera to roll-free principal-plane views. The panel also reports mesh verte
 and triangle counts, provides origin/direction sliders, and can switch between a
 solid, translucent X-ray, or true edge-only wireframe mesh.
 BVH debugging can be switched off, show the full box hierarchy with intersected
-boxes highlighted, or show only boxes intersected by the current ray.
+boxes highlighted, or show only boxes intersected by the current ray. A hierarchy
+level slider selects a single partition depth; terminal leaf boxes from shallower
+branches remain visible so the chosen level still covers the complete mesh.
 
 ## Next integration step
 

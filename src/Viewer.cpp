@@ -102,6 +102,9 @@ struct ViewerState {
     bool wireframe = false;
     bool xrayOverlays = false;
     int bvhDisplayMode = 0;
+    int bvhLevel = 4;
+    int maximumBvhLevel = 0;
+    std::size_t displayedBoxCount = 0;
     std::size_t intersectedBoxCount = 0;
     std::optional<Hit> hit;
     bool directionValid = true;
@@ -241,6 +244,7 @@ void showDebugView(
     std::vector<BvhNodeBounds> bvhBounds;
     polyscope::CurveNetwork* allBvhBoxesView = nullptr;
     polyscope::CurveNetwork* intersectedBvhBoxesView = nullptr;
+    int builtAllBoxesLevel = -1;
     std::function<void()> updateBvhDisplay;
 
     auto updateRaycast = [&]() {
@@ -293,19 +297,42 @@ void showDebugView(
 
         if (bvhBounds.empty()) {
             bvhBounds = raycaster.debugBvhBounds();
-        }
-        if (!allBvhBoxesView) {
-            BoxGeometry allGeometry;
-            allGeometry.points.reserve(bvhBounds.size() * 8);
-            allGeometry.edges.reserve(bvhBounds.size() * 12);
             for (const BvhNodeBounds& bounds : bvhBounds) {
-                appendBox(allGeometry, bounds);
+                state.maximumBvhLevel = std::max(
+                    state.maximumBvhLevel, static_cast<int>(bounds.depth));
+            }
+            state.bvhLevel = std::min(state.bvhLevel, state.maximumBvhLevel);
+        }
+
+        auto belongsToSelectedLevel = [&](const BvhNodeBounds& bounds) {
+            return static_cast<int>(bounds.depth) == state.bvhLevel ||
+                (bounds.triangleCount > 0 && static_cast<int>(bounds.depth) < state.bvhLevel);
+        };
+
+        state.displayedBoxCount = static_cast<std::size_t>(std::count_if(
+            bvhBounds.begin(), bvhBounds.end(), belongsToSelectedLevel));
+
+        if (state.bvhDisplayMode == 1 && builtAllBoxesLevel != state.bvhLevel) {
+            if (allBvhBoxesView) {
+                polyscope::removeCurveNetwork("all BVH boxes");
+                allBvhBoxesView = nullptr;
+            }
+            BoxGeometry allGeometry;
+            allGeometry.points.reserve(state.displayedBoxCount * 8);
+            allGeometry.edges.reserve(state.displayedBoxCount * 12);
+            for (const BvhNodeBounds& bounds : bvhBounds) {
+                if (belongsToSelectedLevel(bounds)) {
+                    appendBox(allGeometry, bounds);
+                }
             }
             allBvhBoxesView = polyscope::registerCurveNetwork(
                 "all BVH boxes", allGeometry.points, allGeometry.edges);
             allBvhBoxesView->setRadius(0.00012f)->setColor({0.22f, 0.5f, 0.72f});
+            builtAllBoxesLevel = state.bvhLevel;
         }
-        allBvhBoxesView->setEnabled(state.bvhDisplayMode == 1);
+        if (allBvhBoxesView) {
+            allBvhBoxesView->setEnabled(state.bvhDisplayMode == 1);
+        }
 
         if (intersectedBvhBoxesView) {
             polyscope::removeCurveNetwork("intersected BVH boxes");
@@ -320,7 +347,7 @@ void showDebugView(
             const Eigen::Vector3f normalizedDirection = direction.normalized();
             const float maximumDistance = state.hit ? state.hit->distance : ray.maxDistance;
             for (const BvhNodeBounds& bounds : bvhBounds) {
-                if (rayIntersectsBounds(
+                if (belongsToSelectedLevel(bounds) && rayIntersectsBounds(
                         origin, normalizedDirection, ray.minDistance, maximumDistance, bounds)) {
                     appendBox(intersectedGeometry, bounds);
                 }
@@ -361,8 +388,13 @@ void showDebugView(
             updateBvhDisplay();
         }
         if (state.bvhDisplayMode != 0) {
-            ImGui::Text("BVH nodes: %zu    Intersected: %zu",
-                bvhBounds.size(), state.intersectedBoxCount);
+            if (ImGui::SliderInt(
+                    "BVH level", &state.bvhLevel, 0, state.maximumBvhLevel)) {
+                updateBvhDisplay();
+            }
+            ImGui::Text("Level boxes: %zu    Intersected: %zu",
+                state.displayedBoxCount, state.intersectedBoxCount);
+            ImGui::TextDisabled("0 = root; higher levels are finer");
         }
 
         ImGui::SeparatorText("Camera plane");
