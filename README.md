@@ -67,6 +67,8 @@ An XYZ indicator stays in the lower-left corner, and XY, XZ, and YZ buttons rese
 the camera to roll-free principal-plane views. The panel also reports mesh vertex
 and triangle counts, provides origin/direction sliders, and can switch between a
 solid, translucent X-ray, or true edge-only wireframe mesh.
+BVH debugging can be switched off, show the full box hierarchy with intersected
+boxes highlighted, or show only boxes intersected by the current ray.
 
 ## Next integration step
 

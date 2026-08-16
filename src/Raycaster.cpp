@@ -88,4 +88,33 @@ std::optional<Hit> Raycaster::cast(const Ray& query) const {
     return result;
 }
 
+std::vector<BvhNodeBounds> Raycaster::debugBvhBounds() const {
+    std::vector<BvhNodeBounds> result;
+    result.reserve(static_cast<std::size_t>(impl_->acceleration.NodeCount()));
+
+    struct PendingNode {
+        std::uint32_t index;
+        std::uint32_t depth;
+    };
+    std::vector<PendingNode> pending{{0, 0}};
+    while (!pending.empty()) {
+        const PendingNode current = pending.back();
+        pending.pop_back();
+
+        const tinybvh::BVH::BVHNode& node = impl_->acceleration.bvhNode[current.index];
+        result.push_back({
+            Eigen::Vector3f(node.aabbMin.x, node.aabbMin.y, node.aabbMin.z),
+            Eigen::Vector3f(node.aabbMax.x, node.aabbMax.y, node.aabbMax.z),
+            current.depth,
+            node.triCount,
+        });
+
+        if (!node.isLeaf()) {
+            pending.push_back({node.leftFirst + 1, current.depth + 1});
+            pending.push_back({node.leftFirst, current.depth + 1});
+        }
+    }
+    return result;
+}
+
 } // namespace bvh

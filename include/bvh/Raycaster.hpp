@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include <Eigen/Core>
 
@@ -25,6 +26,13 @@ struct Hit {
     std::uint32_t triangleId = 0;
 };
 
+struct BvhNodeBounds {
+    Eigen::Vector3f minimum;
+    Eigen::Vector3f maximum;
+    std::uint32_t depth = 0;
+    std::uint32_t triangleCount = 0;
+};
+
 class Raycaster {
 public:
     explicit Raycaster(const Mesh& mesh);
@@ -36,6 +44,7 @@ public:
     Raycaster& operator=(Raycaster&&) noexcept;
 
     [[nodiscard]] std::optional<Hit> cast(const Ray& ray) const;
+    [[nodiscard]] std::vector<BvhNodeBounds> debugBvhBounds() const;
 
 private:
     class Impl;
@@ -43,4 +52,3 @@ private:
 };
 
 } // namespace bvh
-

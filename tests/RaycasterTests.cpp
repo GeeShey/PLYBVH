@@ -25,6 +25,12 @@ int main() {
     };
     const bvh::Raycaster raycaster(mesh);
 
+    const std::vector<bvh::BvhNodeBounds> bounds = raycaster.debugBvhBounds();
+    if (bounds.empty() || bounds.front().minimum.x() > -1.0f || bounds.front().maximum.z() < 2.0f) {
+        std::cerr << "Expected the BVH root bounds to contain the mesh\n";
+        return 1;
+    }
+
     const auto hit = raycaster.cast({
         Eigen::Vector3f(0.0f, 0.0f, -2.0f),
         Eigen::Vector3f(0.0f, 0.0f, 4.0f),
@@ -57,4 +63,3 @@ int main() {
 
     return 0;
 }
-

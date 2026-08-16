@@ -4,6 +4,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <limits>
 #include <unordered_set>
 #include <vector>
@@ -100,9 +101,71 @@ struct ViewerState {
     float hitRadius = 0.015f;
     bool wireframe = false;
     bool xrayOverlays = false;
+    int bvhDisplayMode = 0;
+    std::size_t intersectedBoxCount = 0;
     std::optional<Hit> hit;
     bool directionValid = true;
 };
+
+struct BoxGeometry {
+    std::vector<Point> points;
+    std::vector<std::array<std::uint32_t, 2>> edges;
+};
+
+void appendBox(BoxGeometry& geometry, const BvhNodeBounds& bounds) {
+    const std::uint32_t base = static_cast<std::uint32_t>(geometry.points.size());
+    const Eigen::Vector3f& low = bounds.minimum;
+    const Eigen::Vector3f& high = bounds.maximum;
+    geometry.points.insert(geometry.points.end(), {
+        {low.x(), low.y(), low.z()},
+        {high.x(), low.y(), low.z()},
+        {high.x(), high.y(), low.z()},
+        {low.x(), high.y(), low.z()},
+        {low.x(), low.y(), high.z()},
+        {high.x(), low.y(), high.z()},
+        {high.x(), high.y(), high.z()},
+        {low.x(), high.y(), high.z()},
+    });
+
+    constexpr std::array<std::array<std::uint32_t, 2>, 12> boxEdges{{
+        {0, 1}, {1, 2}, {2, 3}, {3, 0},
+        {4, 5}, {5, 6}, {6, 7}, {7, 4},
+        {0, 4}, {1, 5}, {2, 6}, {3, 7},
+    }};
+    for (const auto& edge : boxEdges) {
+        geometry.edges.push_back({base + edge[0], base + edge[1]});
+    }
+}
+
+bool rayIntersectsBounds(
+    const Eigen::Vector3f& origin,
+    const Eigen::Vector3f& direction,
+    float minimumDistance,
+    float maximumDistance,
+    const BvhNodeBounds& bounds) {
+    float nearDistance = minimumDistance;
+    float farDistance = maximumDistance;
+    for (int axis = 0; axis < 3; ++axis) {
+        if (std::abs(direction[axis]) <= std::numeric_limits<float>::epsilon()) {
+            if (origin[axis] < bounds.minimum[axis] || origin[axis] > bounds.maximum[axis]) {
+                return false;
+            }
+            continue;
+        }
+
+        float first = (bounds.minimum[axis] - origin[axis]) / direction[axis];
+        float second = (bounds.maximum[axis] - origin[axis]) / direction[axis];
+        if (first > second) {
+            std::swap(first, second);
+        }
+        nearDistance = std::max(nearDistance, first);
+        farDistance = std::min(farDistance, second);
+        if (nearDistance > farDistance) {
+            return false;
+        }
+    }
+    return true;
+}
 
 } // namespace
 
@@ -175,6 +238,11 @@ void showDebugView(
     hitView->setPointRadius(state.hitRadius)->setPointColor(toColor(state.hitColor));
     hitView->setEnabled(initialHit.has_value());
 
+    std::vector<BvhNodeBounds> bvhBounds;
+    polyscope::CurveNetwork* allBvhBoxesView = nullptr;
+    polyscope::CurveNetwork* intersectedBvhBoxesView = nullptr;
+    std::function<void()> updateBvhDisplay;
+
     auto updateRaycast = [&]() {
         const Eigen::Vector3f origin(state.origin[0], state.origin[1], state.origin[2]);
         const Eigen::Vector3f direction(state.direction[0], state.direction[1], state.direction[2]);
@@ -205,6 +273,66 @@ void showDebugView(
         } else {
             hitView->setEnabled(false);
         }
+
+        if (updateBvhDisplay) {
+            updateBvhDisplay();
+        }
+    };
+
+    updateBvhDisplay = [&]() {
+        if (state.bvhDisplayMode == 0) {
+            if (allBvhBoxesView) {
+                allBvhBoxesView->setEnabled(false);
+            }
+            if (intersectedBvhBoxesView) {
+                intersectedBvhBoxesView->setEnabled(false);
+            }
+            state.intersectedBoxCount = 0;
+            return;
+        }
+
+        if (bvhBounds.empty()) {
+            bvhBounds = raycaster.debugBvhBounds();
+        }
+        if (!allBvhBoxesView) {
+            BoxGeometry allGeometry;
+            allGeometry.points.reserve(bvhBounds.size() * 8);
+            allGeometry.edges.reserve(bvhBounds.size() * 12);
+            for (const BvhNodeBounds& bounds : bvhBounds) {
+                appendBox(allGeometry, bounds);
+            }
+            allBvhBoxesView = polyscope::registerCurveNetwork(
+                "all BVH boxes", allGeometry.points, allGeometry.edges);
+            allBvhBoxesView->setRadius(0.00012f)->setColor({0.22f, 0.5f, 0.72f});
+        }
+        allBvhBoxesView->setEnabled(state.bvhDisplayMode == 1);
+
+        if (intersectedBvhBoxesView) {
+            polyscope::removeCurveNetwork("intersected BVH boxes");
+            intersectedBvhBoxesView = nullptr;
+        }
+
+        BoxGeometry intersectedGeometry;
+        if (state.directionValid) {
+            const Eigen::Vector3f origin(state.origin[0], state.origin[1], state.origin[2]);
+            const Eigen::Vector3f direction(
+                state.direction[0], state.direction[1], state.direction[2]);
+            const Eigen::Vector3f normalizedDirection = direction.normalized();
+            const float maximumDistance = state.hit ? state.hit->distance : ray.maxDistance;
+            for (const BvhNodeBounds& bounds : bvhBounds) {
+                if (rayIntersectsBounds(
+                        origin, normalizedDirection, ray.minDistance, maximumDistance, bounds)) {
+                    appendBox(intersectedGeometry, bounds);
+                }
+            }
+        }
+        state.intersectedBoxCount = intersectedGeometry.points.size() / 8;
+
+        if (!intersectedGeometry.points.empty()) {
+            intersectedBvhBoxesView = polyscope::registerCurveNetwork(
+                "intersected BVH boxes", intersectedGeometry.points, intersectedGeometry.edges);
+            intersectedBvhBoxesView->setRadius(0.00055f)->setColor({1.0f, 0.25f, 0.05f});
+        }
     };
 
     auto resetCamera = [&](const glm::vec3& viewAxis, const glm::vec3& upAxis, polyscope::UpDir upDirection) {
@@ -226,6 +354,15 @@ void showDebugView(
         }
         if (ImGui::Checkbox("X-ray ray and markers", &state.xrayOverlays)) {
             meshView->setTransparency(state.xrayOverlays ? 0.18f : 1.0f);
+        }
+
+        constexpr const char* bvhModes[] = {"Off", "All boxes", "Intersected only"};
+        if (ImGui::Combo("BVH boxes", &state.bvhDisplayMode, bvhModes, 3)) {
+            updateBvhDisplay();
+        }
+        if (state.bvhDisplayMode != 0) {
+            ImGui::Text("BVH nodes: %zu    Intersected: %zu",
+                bvhBounds.size(), state.intersectedBoxCount);
         }
 
         ImGui::SeparatorText("Camera plane");
